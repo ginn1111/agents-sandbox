@@ -184,6 +184,15 @@ def test_session_runs_with_an_init_process_that_reaps_pane_processes(workspace):
 
 # -- the wrapper gives a pane's agent its own Agent volume as HOME
 
+def _printenv(tmp_path):
+    """A stand-in for GNU printenv (BSD printenv takes one argument): print each named variable."""
+    script = tmp_path / "printenv"
+    script.write_text(f"#!{sys.executable}\nimport os, sys\n"
+                      "for name in sys.argv[1:]:\n    print(os.environ[name])\n")
+    script.chmod(0o755)
+    return script
+
+
 def _wrapper(tmp_path, name):
     """A wrapper symlink named like the agent, and a 'real' agent that just prints variables.
 
@@ -195,7 +204,7 @@ def _wrapper(tmp_path, name):
     link.symlink_to(AGENT_BIN)
     real = tmp_path / "real"
     real.mkdir()
-    (real / name).symlink_to(shutil.which("printenv"))
+    (real / name).symlink_to(_printenv(tmp_path))
     return link, bindir, real
 
 
@@ -214,6 +223,7 @@ main([sys.argv[1], 'HOME', 'SECRET'])
 
 
 def test_configured_launcher_preserves_the_selected_agents_home_and_literal_arguments(tmp_path):
+    printenv = _printenv(tmp_path)
     config = tmp_path / "launch.json"
     config.write_text(json.dumps({"custom": {
         "command": ["hermes", "HOME", "DEMO_TOKEN"], "env": {"DEMO_TOKEN": "literal $x\nnext"},
@@ -223,9 +233,9 @@ import runpy, sys
 ns = runpy.run_path(sys.argv[1])
 main = ns['main']
 main.__globals__['CONFIG'] = sys.argv[2]
-main.__globals__['SHIPPED'] = {'hermes': ('/usr/bin/printenv',)}
+main.__globals__['SHIPPED'] = {'hermes': (sys.argv[3],)}
 main(['asb-agent', 'custom'])
-""", str(AGENT_BIN), str(config)]
+""", str(AGENT_BIN), str(config), str(printenv)]
     r = subprocess.run(cmd, env={"PATH": "/usr/bin:/bin", "HOME": "/tmp"}, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert r.stdout == "/agents/custom\nliteral $x\nnext\n"

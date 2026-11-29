@@ -232,22 +232,47 @@ def test_agent_image_bootstraps_from_verified_inputs():
     assert "pnpm install --frozen-lockfile" in text
 
 
+def _sha256sum_shim(bindir):
+    """BSD/macOS has no `sha256sum --check`; provide the GNU behaviour the image script relies on."""
+    import sys
+
+    shim = bindir / "sha256sum"
+    shim.write_text(f"#!{sys.executable}\n" + """import hashlib, sys
+args = sys.argv[1:]
+assert args == ["--check", "--strict"], args
+bad = False
+for line in sys.stdin.read().splitlines():
+    digest, _, name = line.partition("  ")
+    ok = hashlib.sha256(open(name, "rb").read()).hexdigest() == digest
+    print(f"{name}: {'OK' if ok else 'FAILED'}")
+    bad = bad or not ok
+sys.exit(1 if bad else 0)
+""")
+    shim.chmod(0o755)
+
+
 def test_verified_fetch_rejects_wrong_digest_and_preserves_destination(tmp_path):
+    import os
     import subprocess
+
+    bindir = tmp_path / "shimbin"
+    bindir.mkdir()
+    _sha256sum_shim(bindir)
+    env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}"}
 
     dest = tmp_path / "artifact"
     dest.write_text("existing")
     # Substitute only the download; execute the actual verification logic even under noexec /tmp.
     args = ["sh", "-c", 'curl() { while [ "$1" != -o ]; do shift; done; printf fixture > "$2"; }; . "$0"',
             str(IMAGE_CONTEXT / "fetch-verified.sh"), "https://example.invalid/artifact"]
-    r = subprocess.run([*args, "0" * 64, str(dest)], capture_output=True, text=True)
+    r = subprocess.run([*args, "0" * 64, str(dest)], capture_output=True, text=True, env=env)
     assert r.returncode != 0 and "FAILED" in r.stdout
     assert dest.read_text() == "existing"
 
     from hashlib import sha256
 
     digest = sha256(b"fixture").hexdigest()
-    subprocess.run([*args, digest, str(dest)], capture_output=True, check=True)
+    subprocess.run([*args, digest, str(dest)], capture_output=True, check=True, env=env)
     assert dest.read_bytes() == b"fixture"
 
 

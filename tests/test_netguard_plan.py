@@ -45,7 +45,7 @@ def test_ipv6_is_disabled_in_the_shared_network(workspace):
 
 
 def test_host_gateway_name_and_hostname_belong_to_netguard_not_the_session(workspace):
-    p = make_plan(workspace)
+    p = plan(workspace, load_config(workspace), platform="linux")
     assert flag_values(p.netguard_run, "--add-host") == ["host.docker.internal:host-gateway"]
     # Docker rejects these on a container that joins another's network namespace
     for flag in ("--add-host", "--hostname", "--dns", "-p", "--publish", "--sysctl"):

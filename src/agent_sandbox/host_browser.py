@@ -224,19 +224,21 @@ def bridge_gateway(docker: "Docker") -> str | None:
     return out if r.code == 0 and out else None
 
 
-def doctor_lines(docker: "Docker", plan: "SessionPlan | None") -> list[tuple[str, str]]:
+def doctor_lines(docker: "Docker", plan: "SessionPlan | None",
+                 platform: str | None = None) -> list[tuple[str, str]]:
     """(level, text) lines for `asb doctor`. Levels: ok, warn, info, and "" for a continuation line.
 
     `plan` is None when there is no usable Workspace or config; the launch command is printed anyway.
     """
     from .runtime import DockerError  # local: see bridge_gateway
 
+    platform = sys.platform if platform is None else platform
     lines: list[tuple[str, str]] = [
         ("info", "Host Browser: start Chrome yourself with this command (asb never starts Chrome; "
                  "dedicated profile, none of your own cookies or logins):"),
-        ("", "  " + launch_command()),
+        ("", "  " + launch_command(platform)),
     ]
-    if sys.platform.startswith("linux"):
+    if platform.startswith("linux"):
         relay = relay_command(bridge_gateway(docker))
         lines.append(("info", "On Linux Chrome listens on loopback (127.0.0.1) only, which the Session cannot reach; "
                               "run a relay bound to the Docker gateway address (not 0.0.0.0):"))

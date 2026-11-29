@@ -7,7 +7,6 @@ Chrome or any other host program.
 import json
 import shlex
 import subprocess
-import sys
 
 import pytest
 
@@ -15,6 +14,7 @@ from agent_sandbox import host_browser
 from agent_sandbox.cli import main
 from agent_sandbox.config import ConfigError, load_config
 from agent_sandbox.plan import plan, session_name
+from agent_sandbox.runtime import Docker
 
 HELPER = "/usr/local/bin/asb-service"
 GLOBAL_ON = "version: 1\nnetwork:\n  host_browser: true\n"
@@ -402,13 +402,12 @@ def test_the_relay_command_refuses_anything_that_is_not_a_plain_usable_ipv4_addr
 def test_on_linux_doctor_shows_the_relay_with_the_gateway_docker_reports(workspace, docker, capsys, monkeypatch):
     docker.has_image()
     monkeypatch.setattr(host_browser, "bridge_gateway", lambda d: "172.17.0.1")
-    monkeypatch.setattr(sys, "platform", "linux")
-    _, out, _ = run(["doctor", str(workspace)], docker, capsys)
+    lines = host_browser.doctor_lines(Docker(docker.command), None, platform="linux")
+    out = "\n".join(text for _, text in lines)
     assert "socat TCP-LISTEN:9222,bind=172.17.0.1" in out and "loopback" in out
 
 
 def test_on_macos_doctor_shows_no_relay(workspace, docker, capsys, monkeypatch):
     docker.has_image()
-    monkeypatch.setattr(sys, "platform", "darwin")
-    _, out, _ = run(["doctor", str(workspace)], docker, capsys)
-    assert "socat" not in out
+    lines = host_browser.doctor_lines(Docker(docker.command), None, platform="darwin")
+    assert "socat" not in "\n".join(text for _, text in lines)
