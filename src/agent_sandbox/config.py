@@ -190,7 +190,7 @@ def _validate_network(net: Any, label: str, source: str) -> dict[str, Any]:
             if any(s["name"] == item["name"] for s in services):
                 raise ConfigError(f"{label}: network.host_services name '{item['name']}' is listed more than once")
             _validate_port(item["port"], label, f"network.host_services[{i}].port")
-            reserved = _hb.reserved_error(item["name"], item["host"], item["port"])
+            reserved = _hb.reserved_error(item["name"], item["host"], item["port"], source)
             if reserved:
                 raise ConfigError(f"{label}: network.host_services[{i}] {reserved}")
             services.append(dict(item))
@@ -251,18 +251,21 @@ def _validate_login(login: Any, spec: dict, label: str, name: str, source: str) 
 
 
 def _keep_generated(previous: dict | None, spec: dict, name: str) -> None:
-    """Project config may replace a Portal entry, but not a `{generated}` secret of the entry it
-    replaces (defaults or global config) with a literal: Portal secrets are never set from the
-    project (ADR-0005, ADR-0010). Leaving the variable out is allowed; the service then lacks it."""
+    """Project config may replace a Portal entry, but not strip or override the `{generated}`
+    secrets or the login of the entry it replaces (defaults or global config): Portal secrets are
+    never set from the project and generated auth is never removed by it (ADR-0005, ADR-0010)."""
     if not previous:
         return
     env = spec.get("env", {})
     for var, value in previous.get("env", {}).items():
-        if value == "{generated}" and var in env and env[var] != "{generated}":
+        if value == "{generated}" and env.get(var) != "{generated}":
             raise ConfigError(
                 f"{PROJECT_FILE}: portals.{name}.env.{var} must stay {{generated}}; "
-                "Portal secrets cannot be set in project config (ADR-0005, ADR-0010)")
-
+                "project config cannot remove or replace a Portal's generated auth (ADR-0005, ADR-0010)")
+    if previous.get("login") and spec.get("login") != previous["login"]:
+        raise ConfigError(
+            f"{PROJECT_FILE}: portals.{name}.login must stay as configured; "
+            "project config cannot remove or change a Portal's login (ADR-0005, ADR-0010)")
 
 def _validate_portals(portals: Any, label: str, source: str) -> dict[str, dict[str, Any]]:
     portals = _expect_map(portals, label, "portals")

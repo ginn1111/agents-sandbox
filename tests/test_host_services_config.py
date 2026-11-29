@@ -96,3 +96,17 @@ def test_the_same_name_twice_in_one_file_is_rejected(env):
         """)
     with pytest.raises(ConfigError, match="more than once"):
         load_config(ws, global_path=gpath)
+
+
+@pytest.mark.parametrize("host", ["192.168.5.2", "dbx.internal", "host.docker.internal"])
+def test_project_config_cannot_open_the_host_browser_debugging_port_on_any_host(env, host):
+    ws, gpath, write = env
+    write(ws / ".agent-sandbox.yaml", f"version: 1\nnetwork:\n  host_services:\n    - {{name: chrome, host: {host}, port: 9222}}\n")
+    with pytest.raises(ConfigError, match="9222"):
+        load_config(ws, global_path=gpath)
+
+
+def test_global_config_may_use_the_debugging_port_on_another_host(env):
+    ws, gpath, _ = env
+    gpath.write_text("version: 1\nnetwork:\n  host_services:\n    - {name: chrome, host: dbx.internal, port: 9222}\n")
+    assert services(ws, gpath) == [("chrome", "dbx.internal", 9222)]

@@ -138,6 +138,7 @@ Result: Ready
 
 ## 8. Portals (ADR-0010)
 
+- Publishing a Portal needs Docker Engine 28.0.0 or later (checked against the server; older engines are refused, ADR-0018). The publisher image is built by `asb build` (ADR-0023).
 - A Portal is defined in config as a container port, an optional background `command`, optional env, and a URL path.
 - Only explicitly started Portals are published to the host at `127.0.0.1` on a randomly allocated host port. Stopping a Portal releases its host port; the URL may change the next time it starts. `start` prints the current URL and any generated login; `status` shows the current URL while published. The CLI never opens a browser.
 - Each Portal supports `start`, `stop`, `restart`, and `status` without restarting the Session or Netguard (ADR-0013). Publication is live, through one publisher container per started Portal (ADR-0018). The CLI manages the service process only if it started that process through the configured `command`; otherwise it manages host publication only. `status` reports publication separately from service state.
@@ -175,7 +176,7 @@ portals: { }                      # see ADR-0010
 
 ## 10. Git
 
-- Local operations work inside the sandbox: status, diff, branch, add, commit, log.
+- Local operations work inside the sandbox: status, diff, branch, add, commit, log. The Session sets a neutral identity (`asb <asb@localhost>`) through `GIT_AUTHOR_*` and `GIT_COMMITTER_*`, so `git commit` works with `HOME=/tmp` and a uid without a passwd entry; no host git config is used.
 - `.git/config` is masked by default, so the sandbox has no remotes and no push or pull.
 - Host git credentials and SSH keys are never mounted.
 - Secrets already in git history stay readable.
@@ -189,6 +190,7 @@ portals: { }                      # see ADR-0010
 - Host Services can return sensitive data. The Host Browser, when enabled, exposes the host's whole network view and host files.
 - Containers share the host kernel.
 - Agent credentials in Agent volumes are readable by the agent and by anything it runs, including other processes in the same Session. Writable Agent and mise volumes are shared across Workspaces and can carry changes into later Sessions.
+- All enabled agents' Agent volumes are mounted in the one Session under one uid, so one agent process can read another agent's stored login.
 - The inner herdr can set the terminal title and request clipboard writes (OSC 52). Turn off clipboard writes from programs in your terminal.
 
 ## 12. Tests

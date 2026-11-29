@@ -1,4 +1,5 @@
-"""CLI glue for Portals: `asb portal start|stop|restart|status`, and the lines `up`, `ls` and `check` print."""
+"""CLI glue for Portals: `asb portal start|stop|restart|status`, and the lines `up`, `ls` and `check` print
+(SPEC §8, ADR-0010, ADR-0013, ADR-0018, ADR-0020)."""
 from __future__ import annotations
 
 from typing import TextIO

@@ -14,12 +14,12 @@ import secrets
 import stat
 from pathlib import Path
 
+from .state import state_dir
 from .portals import GENERATED as MARKER, PortalError
 
 
 def state_root() -> Path:
-    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(state) / "agent-sandbox" / "portal-secrets"
+    return state_dir("portal-secrets")
 
 
 def store_path(session: str) -> Path:

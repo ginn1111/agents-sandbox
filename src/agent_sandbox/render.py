@@ -1,4 +1,6 @@
-"""Human-readable rendering of a SessionPlan (`asb check`)."""
+"""Human-readable rendering of a SessionPlan for `asb check` (SPEC §3, §11, ADR-0004).
+
+Prints the known limits from plan.LIMITS; the README quotes the same list."""
 from __future__ import annotations
 
 from . import host_browser

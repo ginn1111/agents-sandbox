@@ -29,7 +29,7 @@ Both `agent-sandbox` and `asb` are installed and run the same code.
 
 ### Linux
 
-Install Docker Engine and make sure your user can run `docker ps`. Nothing else is needed, except `socat` if you want to use the [Host Browser](#host-browser). The CLI adds `--add-host=host.docker.internal:host-gateway` to Netguard so Host Services can be named `host.docker.internal`.
+Install Docker Engine and make sure your user can run `docker ps`. Portals additionally need Docker Engine 28.0.0 or later (checked against the server when a Portal starts; older engines are refused). Nothing else is needed, except `socat` if you want to use the [Host Browser](#host-browser). The CLI adds `--add-host=host.docker.internal:host-gateway` to Netguard so Host Services can be named `host.docker.internal`.
 
 ### macOS with Colima
 
@@ -164,7 +164,7 @@ Portals: `plannotator` (port 19432) and `hermes-dashboard` (port 9119).
 
 ### Netguard
 
-Each Session gets its own Netguard container, which holds the only `NET_ADMIN` capability. The Session joins its network namespace. The host and private, link-local and LAN ranges are blocked, DNS goes only to the IPv4 resolvers in Netguard's `/etc/resolv.conf` (the ones your Docker context provides), and IPv6 is off. If Netguard cannot apply its rules or stops, the Session has no network, never an open one. `asb check` shows the network line; `asb doctor` checks the daemon and images.
+Each Session gets its own Netguard container, which holds the only `NET_ADMIN` capability. The Session joins its network namespace. The host and private, link-local and LAN ranges are blocked, DNS goes only to the IPv4 resolvers in Netguard's `/etc/resolv.conf` (the ones your Docker context provides), and IPv6 is off. If Netguard cannot apply its rules or stops, the Session has no network, never an open one. `asb check` shows the network line; `asb doctor` checks the daemon and images. Known gap: `doctor` does not yet test that Netguard can run `iptables` (firewall support) or that `host.docker.internal` resolves on your Docker context; if Netguard cannot apply its rules, `asb up` fails and the Session has no network.
 
 Container hardening is fixed: read-only root filesystem, non-root user, all capabilities dropped (Netguard keeps only `NET_ADMIN`), `no-new-privileges`, never privileged, no Docker socket.
 
@@ -238,7 +238,7 @@ asb update --rollback           # point `latest` back at the previous build
 
 `update` tries `uv tool upgrade agent-sandbox` or `pipx upgrade agent-sandbox`. On success it runs the remaining steps from that installer's tool environment, not from the first `asb` on `PATH`. If the CLI is unmanaged or the upgraded executable cannot be located, it warns and continues with the current CLI. A failed upgrade command also leaves the remaining steps to the current CLI, but the overall command exits nonzero. An unmanaged CLI is an error for `--only cli`.
 
-The image step rebuilds the agent and Netguard images with no cache and pulls their base images. Versions still follow the Dockerfiles, including any pins; the Portal publisher is not rebuilt by `update`. The integrations step re-installs herdr integrations in existing Agent volumes that support them. Each build gets a date tag; `latest` moves only after both images build, and the build it replaced is kept as `previous`. `--rollback` changes only the image tags, one step back. Running Sessions keep their image and are never stopped; the image and integration steps and rollback list them with "restart to apply: asb down && asb up". Two machines updated on different days can have different agent versions.
+The image step rebuilds the agent and Netguard images with no cache and pulls their base images. Versions still follow the Dockerfiles, including any pins (mise, uv, herdr, Plannotator and Hermes are pinned by digest or commit; moving a pin is a source change, see ADR-0023); the Portal publisher is not rebuilt by `update`. The integrations step re-installs herdr integrations in existing Agent volumes that support them. Each build gets a date tag; `latest` moves only after both images build, and the build it replaced is kept as `previous`. `--rollback` changes only the image tags, one step back. Running Sessions keep their image and are never stopped; the image and integration steps and rollback list them with "restart to apply: asb down && asb up". Two machines updated on different days can have different agent versions.
 
 ## Known limits
 
@@ -253,7 +253,8 @@ This page is the same list `asb check` prints under `Limits:`. These are limits 
 7. The public internet stays open over IPv4, including public IP addresses on the host or LAN. Netguard does not prevent data exfiltration.
 8. Containers share the host kernel.
 9. Agent credentials in Agent volumes are readable by the agent and by anything it runs, including other processes in the same Session. Writable Agent and mise volumes are shared across Workspaces and can carry changes into later Sessions.
-10. The inner herdr can set the terminal title and request clipboard writes (OSC 52); turn off clipboard writes from programs in your terminal.
+10. All enabled agents' Agent volumes are mounted in the one Session under one uid, so one agent process can read another agent's stored login.
+11. The inner herdr can set the terminal title and request clipboard writes (OSC 52); turn off clipboard writes from programs in your terminal.
 
 What that means in practice:
 
@@ -265,6 +266,7 @@ What that means in practice:
 - **Open internet.** Netguard is not an exfiltration control.
 - **Shared kernel.** A container is not a virtual machine. A kernel or Docker escape is outside what this tool protects against.
 - **Agent credentials.** Agent logins live in Agent volumes, which the agent and anything it runs can read. Portal logins generated by asb are readable by the agent too.
+- **One uid for all agents.** Every enabled agent's Agent volume is mounted in the same Session, so a process of one agent can read the login another agent stored. Enable only the agents you use together.
 - **OSC 52 clipboard.** The herdr inside the Session renders through your terminal. Disable clipboard writes from programs in your terminal's settings.
 
 ### What is verified, and what is not

@@ -129,3 +129,15 @@ def test_project_config_rules_are_listed(workspace):
     p = make_plan(workspace)
     assert ["secrets.allow", "**/.env.local"] in [list(r) for r in p.project_rules]
     assert str(workspace / ".agent-sandbox.yaml") in p.config_files
+
+
+def test_session_sets_a_neutral_git_identity_without_host_env(workspace, monkeypatch):
+    from agent_sandbox.config import load_config
+    from agent_sandbox.plan import plan
+
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "Host Person")
+    run_args = plan(workspace, load_config(workspace)).session_run
+    envs = [run_args[i + 1] for i, a in enumerate(run_args) if a == "--env"]
+    for k in ("AUTHOR", "COMMITTER"):
+        assert f"GIT_{k}_NAME=asb" in envs and f"GIT_{k}_EMAIL=asb@localhost" in envs
+    assert not any("Host Person" in e for e in envs)

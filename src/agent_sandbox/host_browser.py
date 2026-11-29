@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
 from . import host_services
+from .state import state_dir
 
 if TYPE_CHECKING:  # pragma: no cover
     from .plan import SessionPlan
@@ -51,16 +52,21 @@ def cli_options(args) -> dict[str, Any]:
     return {"network": {"host_browser": True}} if getattr(args, "host_browser", False) else {}
 
 
-def reserved_error(name: str, host: str, port: int) -> str | None:
+def reserved_error(name: str, host: str, port: int, source: str = "global") -> str | None:
     """Why a configured Host Service may not claim the Host Browser's name or address, or None.
 
     Otherwise project config could open Chrome's debugging port as a plain Host Service, and
-    `asb service enable` would skip the opt-in and the warning the Host Browser needs.
+    `asb service enable` would skip the opt-in and the warning the Host Browser needs. Project config
+    may not use the debugging port on any host (an alias or the host's LAN address reaches the same
+    Chrome); global config may, since it is the user's own (ADR-0005).
     """
     if name == SERVICE:
         return f"'{SERVICE}' is reserved for the Host Browser (ADR-0008)"
     if host.lower() == HOST and port == PORT:
         return f"{HOST}:{PORT} is the Host Browser's debugging port; enable the Host Browser instead (ADR-0008)"
+    if source == "project" and port == PORT:
+        return (f"port {PORT} is the Host Browser's debugging port and cannot be a Host Service in project "
+                "config; use the Host Browser, or set it in global config or the CLI (ADR-0005, ADR-0008)")
     return None
 
 
@@ -68,8 +74,7 @@ def reserved_error(name: str, host: str, port: int) -> str | None:
 
 def profile_dir() -> Path:
     """The dedicated Chrome profile. Under the state directory, never inside a Workspace."""
-    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(state) / "agent-sandbox" / "chrome-profile"
+    return state_dir("chrome-profile")
 
 
 def _inside(path: Path, workspace: Path) -> bool:

@@ -1,7 +1,8 @@
 """The Session plan: a pure function from (workspace, config) to a SessionPlan.
 
 No Docker calls and no writes happen here. ``asb check`` renders the plan,
-``asb check --json`` serialises it and the runtime executes it.
+``asb check --json`` serialises it and the runtime executes it. See SPEC §4 (container), §5 (masking),
+§6 (network), §11 (limits) and ADR-0001, ADR-0003, ADR-0006.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from pathlib import Path
 from . import host_browser as _hb
 from . import host_services as _hs
 from .config import Config
+from .state import state_dir
 from .netguard import IMAGE as NETGUARD_IMAGE
 from .netguard import RULES_ENV, rules as netguard_rules
 from .discovery import Entry, discover
@@ -42,6 +44,13 @@ def agent_volume(name: str) -> str:
 def agent_home(name: str) -> str:
     return f"{AGENT_HOME_ROOT}/{name}"
 
+# `git commit` needs an identity, and a Session uid has no passwd entry and an empty HOME (/tmp tmpfs).
+# A neutral one is set through the Session env; nothing comes from the host (SPEC §4, story 34).
+GIT_IDENTITY = {
+    "GIT_AUTHOR_NAME": "asb", "GIT_AUTHOR_EMAIL": "asb@localhost",
+    "GIT_COMMITTER_NAME": "asb", "GIT_COMMITTER_EMAIL": "asb@localhost",
+}
+
 # SPEC section 11. Shown by `check` and kept in sync with the README.
 LIMITS = [
     "Masking is by filename only; secrets inside other files are not detected.",
@@ -53,6 +62,7 @@ LIMITS = [
     "The public internet stays open over IPv4, including public IP addresses on the host or LAN. Netguard does not prevent data exfiltration.",
     "Containers share the host kernel.",
     "Agent credentials in Agent volumes are readable by the agent and by anything it runs, including other processes in the same Session. Writable Agent and mise volumes are shared across Workspaces and can carry changes into later Sessions.",
+    "All enabled agents' Agent volumes are mounted in the one Session under one uid, so one agent process can read another agent's stored login.",
     "The inner herdr can set the terminal title and request clipboard writes (OSC 52); turn off clipboard writes from programs in your terminal.",
 ]
 
@@ -117,8 +127,7 @@ def _mount_arg(source: Path | str, target: str, readonly: bool = False) -> str:
 
 def mask_source_dir() -> Path:
     """Where the empty read-only mask sources live. Never inside a Workspace."""
-    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(state) / "agent-sandbox" / "masks"
+    return state_dir("masks")
 
 
 def _volume_mount_arg(volume: str, target: str) -> str:
@@ -222,6 +231,7 @@ def plan(workspace: Path, config: Config, *, uid: int | None = None, gid: int | 
         "--pids-limit", str(config.resources["pids_limit"]),
         "--network", "none" if ng_name is None else f"container:{ng_name}",
         "--env", "HOME=/tmp",
+        *(a for k, v in GIT_IDENTITY.items() for a in ("--env", f"{k}={v}")),
         *(a for k, v in sorted({**portal_env, **kb["env"]}.items()) for a in ("--env", f"{k}={v}")),
         "--mount", _mount_arg(workspace, "/workspace"),
         *_mask_mounts(found.entries, sources),

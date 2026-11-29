@@ -1,4 +1,7 @@
-"""Command line entry point for `agent-sandbox` and `asb`."""
+"""Command line entry point for `agent-sandbox` and `asb` (SPEC §3, ADR-0011).
+
+Parses commands and drives Docker only through the `docker` CLI wrapper in runtime.py (argument lists, never shell
+strings). Optional capabilities are enabled by their own commands, never by `up` (ADR-0013)."""
 from __future__ import annotations
 
 import argparse

@@ -127,8 +127,24 @@ def test_project_config_cannot_replace_a_generated_secret_of_a_global_portal(wor
 def test_project_config_may_keep_generated_values_and_change_other_variables(workspace):
     (workspace / ".agent-sandbox.yaml").write_text(
         f"version: 1\nportals:\n  {DASH}:\n    port: 9119\n    command: [hermes, dashboard]\n"
-        f"    env: {{{USER}: '{{generated}}', {PASSWORD}: '{{generated}}', EXTRA: x}}\n")
+        f"    env: {{{USER}: '{{generated}}', {PASSWORD}: '{{generated}}', {SECRET}: '{{generated}}', EXTRA: x}}\n"
+        f"    {LOGIN}\n")
     assert load_config(workspace).portals[DASH]["env"]["EXTRA"] == "x"
+
+@pytest.mark.parametrize("dropped", [USER, PASSWORD, SECRET])
+def test_project_config_cannot_strip_a_generated_auth_variable_from_the_dashboard(workspace, dropped):
+    env = ", ".join(f"{k}: '{{generated}}'" for k in (USER, PASSWORD, SECRET) if k != dropped)
+    (workspace / ".agent-sandbox.yaml").write_text(
+        f"version: 1\nportals:\n  {DASH}:\n    port: 9119\n    command: [hermes, dashboard]\n    env: {{{env}}}\n")
+    with pytest.raises(ConfigError, match=dropped):
+        load_config(workspace)
+
+def test_project_config_cannot_drop_the_dashboard_login(workspace):
+    env = ", ".join(f"{k}: '{{generated}}'" for k in (USER, PASSWORD, SECRET))
+    (workspace / ".agent-sandbox.yaml").write_text(
+        f"version: 1\nportals:\n  {DASH}:\n    port: 9119\n    command: [hermes, dashboard]\n    env: {{{env}}}\n")
+    with pytest.raises(ConfigError, match="login"):
+        load_config(workspace)
 
 
 def test_global_config_may_set_a_literal_login(workspace, home):
